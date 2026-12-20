@@ -20,6 +20,8 @@ const main='diveiigame:solitaire:main';
     const errors=[];
     browser.on('disconnected',()=>{});
     const ctx=await browser.newContext({viewport:{width:375,height:812},hasTouch:true});
+    ctx.on('serviceworker',worker=>console.log('Worker',worker.url()));
+    ctx.on('requestfailed',req=>console.log('Failed',req.url(),req.failure()));
     async function open(c=ctx){
       const p=await c.newPage();
       p.setDefaultTimeout(15000);
@@ -29,18 +31,31 @@ const main='diveiigame:solitaire:main';
       return p;
     }
     let p=await open();
+    async function swState(field){
+      for(let i=0;i<80;i++){
+        const status=await p.evaluate(async()=>{
+          const r=await navigator.serviceWorker.getRegistration();
+          return {active:r?.active?.state,waiting:r?.waiting?.state,installing:r?.installing?.state,
+            control:navigator.serviceWorker.controller?.state,keys:await caches.keys()};
+        });
+        if(i%10===0)console.log(field,status);
+        if(status[field]===(field==='waiting'?'installed':'activated'))return;
+        await new Promise(r=>setTimeout(r,250));
+      }
+      throw Error('SW state timeout '+field);
+    }
     const data=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k))?.payload,main);
     const ready=()=>p.waitForSelector('#top .card');
     const stock='#top .pile:first-child .card';
     await p.goto(url+'version.json');
     await p.evaluate(q=>localStorage.setItem('solitaire-v05',JSON.stringify(q)),legacy);
     await p.goto(url);await ready();
-    await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.active);
+    await swState('active');
     await p.reload();await ready();
     assert.equal(await p.textContent('#app-version'),'Ver.0.5.6');
     root=candidate;
     await p.evaluate(async()=>{(await navigator.serviceWorker.getRegistration()).update()});
-    await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting);
+    await swState('waiting');
     await p.close();await new Promise(r=>setTimeout(r,500));
     p=await open();await p.goto(url);await ready();
     assert.equal(await p.textContent('#app-version'),'Ver.0.5.7');
@@ -59,7 +74,7 @@ const main='diveiigame:solitaire:main';
     await p.click('#winclose');
     assert.equal((await data()).h.length,3);
     assert.equal(await p.locator('#top .pile:nth-child(n+4) .card').count(),4);
-    await p.close();await ctx.setOffline(true);
+    await swState('control');await p.close();await ctx.setOffline(true);
     p=await open();await p.goto(url+'?offline=1');await ready();
     await p.click('#undo');assert.equal((await data()).h.length,2);
     await p.click('#undo');assert.deepEqual(await data(),{...await data(),s:(await data()).initial});
