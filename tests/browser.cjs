@@ -7,7 +7,15 @@ const server=http.createServer((req,res)=>{
   const file=req.url.split('?')[0].slice('/solitaire/'.length)||'index.html';
   if(!/^[a-z0-9./-]+$/i.test(file)||file.includes('..')||!fs.existsSync(root+'/'+file))return res.writeHead(404).end();
   res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','png':'image/png','webmanifest':'application/manifest+json'})[file.split('.').pop()]||'application/json','Cache-Control':'no-store'});
-  res.end(fs.readFileSync(root+'/'+file));
+  let body=fs.readFileSync(root+'/'+file);
+  // Only for the old installed-state fixture. Chromium stalls at three
+  // pending fetches if 0.5.6 defers consuming all bodies until Promise.all.
+  if(root===old&&file==='sw.js'&&!process.env.EXACT_OLD){
+    body=body.toString().replace("fetch(url,{cache:'reload'})",
+      "fetch(url,{cache:'reload'}).then(async r=>{await r.clone().arrayBuffer();return r})");
+    console.log('0.5.6 fixture: drain cloned response bodies');
+  }
+  res.end(body);
 });
 const board={t:Array.from({length:7},()=>[]),stock:[51],w:[],f:[0,1,2,3].map(i=>Array.from({length:i===3?12:13},(_,j)=>i*13+j))};
 const legacy={s:board,initial:board,h:[board],n:3,theme:'sepia',dismissed:false};
@@ -51,6 +59,7 @@ const main='diveiigame:solitaire:main';
     await p.evaluate(q=>localStorage.setItem('solitaire-v05',JSON.stringify(q)),legacy);
     await p.goto(url);await ready();
     await swState('active');
+    if(process.env.EXACT_OLD)return;
     await p.reload();await ready();
     assert.equal(await p.textContent('#app-version'),'Ver.0.5.6');
     root=candidate;
