@@ -1,0 +1,35 @@
+name: Solitaire pilot
+on:
+  push:
+    branches: ['feature/core-pilot-v0.5.7']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          path: baseline
+          ref: fb31a62d7d2f4e22dffcd412c2d14f7435f9b075
+      - uses: actions/checkout@v4
+        with:
+          repository: skmrgame7-a11y/DiveIIGame-Core
+          ref: 13c1be07fd594662f71015a47c8b404e573035d5
+          path: pinned
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node tests/legacy.cjs baseline
+      - run: |
+          node tools/build.mjs pinned candidate
+          node pinned/tools/check.mjs .
+          diff -r candidate/common common
+          cmp candidate/release-manifest.json release-manifest.json
+      - run: npm install --no-save --package-lock=false playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/browser.cjs baseline candidate
