@@ -1,7 +1,9 @@
+setTimeout(()=>{console.error('Browser suite timeout');process.exit(1)},100000).unref();
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
 const old=process.argv[2],candidate=process.argv[3];
 let root=old;
 const server=http.createServer((req,res)=>{
+  console.log(root,req.url);
   const file=req.url.split('?')[0].slice('/solitaire/'.length)||'index.html';
   if(!/^[a-z0-9./-]+$/i.test(file)||file.includes('..')||!fs.existsSync(root+'/'+file))return res.writeHead(404).end();
   res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','png':'image/png','webmanifest':'application/manifest+json'})[file.split('.').pop()]||'application/json','Cache-Control':'no-store'});
@@ -21,6 +23,7 @@ const main='diveiigame:solitaire:main';
     async function open(c=ctx){
       const p=await c.newPage();
       p.setDefaultTimeout(15000);
+      p.on('console',m=>console.log(m.text()));
       p.on('pageerror',e=>{console.error(e);errors.push(e.message)});
       p.on('dialog',d=>d.accept());
       return p;
@@ -32,12 +35,12 @@ const main='diveiigame:solitaire:main';
     await p.goto(url+'version.json');
     await p.evaluate(q=>localStorage.setItem('solitaire-v05',JSON.stringify(q)),legacy);
     await p.goto(url);await ready();
-    await p.evaluate(async()=>{await navigator.serviceWorker.ready});
+    await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.active);
     await p.reload();await ready();
     assert.equal(await p.textContent('#app-version'),'Ver.0.5.6');
     root=candidate;
-    await p.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()});
-    await p.waitForFunction(async()=>!!(await navigator.serviceWorker.ready).waiting);
+    await p.evaluate(async()=>{(await navigator.serviceWorker.getRegistration()).update()});
+    await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration())?.waiting);
     await p.close();await new Promise(r=>setTimeout(r,500));
     p=await open();await p.goto(url);await ready();
     assert.equal(await p.textContent('#app-version'),'Ver.0.5.7');
@@ -83,5 +86,33 @@ const main='diveiigame:solitaire:main';
     assert.match(await p.textContent('#notice'),/保存/);
     assert.deepEqual(errors,[]);
     console.log('PASS desktop, quota notification');
+    // Use a dedicated browser profile and a legal 52-card deal for manual operations.
+    p=await open(await browser.newContext({viewport:{width:375,height:812},hasTouch:true}));
+    await p.goto(url+'version.json');
+    const tops=[46,37,16,43,32,34,11];
+    const rest=Array.from({length:52},(_,i)=>i).filter(c=>!tops.includes(c));
+    const t=tops.map((c,i)=>[...rest.splice(0,i).map(c=>({c,up:false})),{c,up:true}]);
+    const deal={t,stock:rest,w:[],f:[[],[],[],[]]};
+    await p.evaluate(q=>localStorage.setItem('solitaire-v05',JSON.stringify(q)),{...legacy,s:deal,initial:deal,h:[]});
+    await p.goto(url);await ready();
+    const hints=async()=>{
+      await p.tap('#hint');
+      return p.locator('.hint').evaluateAll(els=>els.map(e=>+e.dataset.card));
+    };
+    assert.deepEqual(await hints(),[46,34]);
+    assert.deepEqual(await hints(),[46,32]);
+    assert.deepEqual(await hints(),[46,34]);
+    const card=c=>'[data-card="'+c+'"]';
+    await p.tap(card(46));await p.tap(card(37));
+    assert.equal(await p.locator('.selected').getAttribute('data-card'),'46');
+    await p.tap(card(34));
+    assert.equal((await data()).h.length,1);
+    await p.tap('#undo');
+    assert.equal((await data()).s,(await data()).initial);
+    await p.setViewportSize({width:320,height:568});
+    await p.click('#gear');
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    console.log('PASS hint rotation, illegal tap, valid move, undo, narrow screen');
+    assert.deepEqual(errors,[]);
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close());

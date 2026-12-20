@@ -25,6 +25,7 @@ jobs:
         with:
           node-version: '24'
       - run: node tests/legacy.cjs baseline
+      - run: node tests/check.mjs
       - run: |
           node tools/build.mjs pinned candidate
           node pinned/tools/check.mjs .
