@@ -1,9 +1,10 @@
 setTimeout(()=>{console.error('Browser suite timeout');process.exit(1)},170000).unref();
 const engine=process.env.ENGINE||'chromium',driver=require('playwright')[engine],assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
 const old=process.argv[2],candidate=process.argv[3];
-let root=old;
+let root=old, disconnected=false;
 const server=http.createServer((req,res)=>{
   console.log(root,req.url);
+  if(disconnected){req.socket.destroy();return}
   const file=req.url.split('?')[0].slice('/solitaire/'.length)||'index.html';
   if(!/^[a-z0-9./-]+$/i.test(file)||file.includes('..')||!fs.existsSync(root+'/'+file))return res.writeHead(404).end();
   res.writeHead(200,{'Content-Type':({'html':'text/html','js':'text/javascript','png':'image/png','webmanifest':'application/manifest+json'})[file.split('.').pop()]||'application/json','Cache-Control':'no-store'});
@@ -83,7 +84,7 @@ const main='diveiigame:solitaire:main';
     await p.click('#winclose');
     assert.equal((await data()).h.length,3);
     assert.equal(await p.locator('#top .pile:nth-child(n+4) .card').count(),4);
-    await swState('control');await p.close();await ctx.setOffline(true);
+    await swState('control');await p.close();disconnected=true;server.closeAllConnections();if(engine!=='webkit')await ctx.setOffline(true);
     p=await open();await p.goto(url+'?offline=1');await ready();
     await p.click('#undo');assert.equal((await data()).h.length,2);
     await p.click('#undo');assert.deepEqual(await data(),{...await data(),s:(await data()).initial});
@@ -98,7 +99,7 @@ const main='diveiigame:solitaire:main';
     assert.equal((await data()).h.length,1);
     await p.click('#undo');assert.equal((await data()).h.length,0);
     console.log('PASS race, win, skip, offline restart, Worker deal, draw 3, selection, persistent undo');
-    await ctx.setOffline(false);
+    disconnected=false;if(engine!=='webkit')await ctx.setOffline(false);
     await p.evaluate(k=>localStorage.setItem(k,'{bad'),main);
     await p.reload();await ready();
     assert.equal(await p.evaluate(()=>localStorage.getItem('diveiigame:solitaire:before')),'{bad');
