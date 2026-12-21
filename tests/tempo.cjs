@@ -72,8 +72,28 @@ async function sample(browser,version,depth){
       durations.push(performance.now()-start);
       window.measure('#undo');await Promise.all(document.getAnimations().map(a=>a.finished));
     }
-    return {rows,durations};
+    const cadence=[];
+    if(depth===100){
+      for(const delay of [80,120,150,180,240]){
+        const entry={delay,active:0,detached:0};
+        for(let i=0;i<8;i++){
+          window.measure(card(6));await frame();window.measure(card(20));
+          const el=document.querySelector(card(6));
+          const anim=el.getAnimations()[0];
+          if(!anim)throw Error('missing move animation');
+          await new Promise(r=>setTimeout(r,delay));
+          const active=anim.playState==='running';
+          window.measure(card(6));
+          if(active){entry.active++;if(!el.isConnected)entry.detached++}
+          window.measure('#undo');
+          await Promise.all(document.getAnimations().map(a=>a.finished));
+        }
+        cadence.push(entry);
+      }
+    }
+    return {rows,durations,cadence};
   },depth);
+  if(depth===100)console.log('CADENCE '+JSON.stringify({engine,version,rows:result.cadence}));
   for(const [kind,rows] of Object.entries(result.rows)){
     const stats={};
     for(const k of ['total','save','write','render','positions','animate','next']){
