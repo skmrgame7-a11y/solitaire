@@ -1,5 +1,5 @@
-setTimeout(()=>{console.error('Browser suite timeout');process.exit(1)},100000).unref();
-const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
+setTimeout(()=>{console.error('Browser suite timeout');process.exit(1)},170000).unref();
+const engine=process.env.ENGINE||'chromium',driver=require('playwright')[engine],assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
 const old=process.argv[2],candidate=process.argv[3];
 let root=old;
 const server=http.createServer((req,res)=>{
@@ -23,7 +23,7 @@ const main='diveiigame:solitaire:main';
 (async()=>{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const url='http://127.0.0.1:'+server.address().port+'/solitaire/';
-  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--no-sandbox']});
+  const browser=await driver.launch();console.log(engine,browser.version());
   try{
     const errors=[];
     browser.on('disconnected',()=>{});
