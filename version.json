@@ -1,8 +1,8 @@
 {
   "gameId": "solitaire",
-  "appVersion": "0.5.8",
+  "appVersion": "0.5.9",
   "coreVersion": "0.2.0",
   "schemaVersion": 1,
-  "version": "0.5.8",
-  "buildHash": "cac0e3a64567fa15367b3ab21994f5621cd2ea12e441ce98bd620d770c937b08"
+  "version": "0.5.9",
+  "buildHash": "1eac7efe496e033a9d006fcedd165ce79bc45cf1905f4ca203fd764166b0447c"
 }
